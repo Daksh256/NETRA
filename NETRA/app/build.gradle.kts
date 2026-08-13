@@ -19,6 +19,8 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        buildConfigField("String", "BASE_URL", "\"http://10.0.2.2:8000\"")
     }
 
     buildTypes {
@@ -31,6 +33,7 @@ android {
         }
     }
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
@@ -39,22 +42,29 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
 dependencies {
 
+    // --- Navigation (Compose bottom nav) ---
+    implementation("androidx.navigation:navigation-compose:2.8.5")
+
+    // --- Material Icons Extended (tab icons) ---
+    implementation("androidx.compose.material:material-icons-extended")
+
     // --- MapLibre (offline vector maps) ---
     implementation("org.maplibre.gl:android-sdk:13.4.1")
 
     // --- Nearby Connections (peer mesh discovery) + Location ---
-    implementation("com.google.android.gms:play-services-nearby:19.4.0")
-    implementation("com.google.android.gms:play-services-location:21.4.0")
+    implementation("com.google.android.gms:play-services-nearby:19.1.0")
+    implementation("com.google.android.gms:play-services-location:21.1.0")
 
     // --- Room (local/offline database) ---
-    implementation("androidx.room:room-runtime:2.8.4")
-    implementation("androidx.room:room-ktx:2.8.4")
-    ksp("androidx.room:room-compiler:2.8.4")
+    implementation("androidx.room:room-runtime:2.7.1")
+    implementation("androidx.room:room-ktx:2.7.1")
+    ksp("androidx.room:room-compiler:2.7.1")
 
     // --- Retrofit + OkHttp (server sync) ---
     implementation("com.squareup.retrofit2:retrofit:2.11.0")
@@ -80,4 +90,7 @@ dependencies {
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+
+    // --- Core library desugaring (required by play-services-nearby) ---
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
