@@ -4,6 +4,7 @@ import android.app.Application
 import android.util.Log
 import com.example.netra.data.local.NetraDatabase
 import com.example.netra.sync.SyncManager
+import org.maplibre.android.MapLibre
 
 /**
  * Application subclass that bootstraps the Room database and
@@ -18,7 +19,10 @@ class NetraApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        Log.d(TAG, "NetraApplication.onCreate — initialising")
+        Log.d(TAG, "NetraApplication.onCreate -- initialising")
+
+        // Initialise MapLibre (must happen before any MapView is created)
+        MapLibre.getInstance(this)
 
         // Warm the database so Room runs its CREATE TABLE on first access
         database
