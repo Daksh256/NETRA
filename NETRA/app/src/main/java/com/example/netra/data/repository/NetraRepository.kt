@@ -11,16 +11,15 @@ import com.example.netra.data.remote.NetraApi
 import com.example.netra.data.remote.dto.MeshSyncRequest
 import com.example.netra.data.remote.dto.PeerSyncDto
 import com.example.netra.data.remote.dto.ReportPayload
-import com.google.gson.Gson
-import com.google.gson.JsonParser
 import java.time.Instant
 
 /**
  * Central repository bridging Room (offline-first) and the Retrofit API.
  *
- * [pushUnsynced] iterates all three entity tables, converts each row
- * to a [ReportPayload], POSTs it to /ingest, and marks it synced on
- * a 2xx response. The server deduplicates on the UUID [ReportPayload.id].
+ * - Peer locations are synced via [syncMeshPeers] → POST /api/v1/mesh/sync.
+ * - Chat messages are mesh-only and never leave the device via server sync.
+ * - [pushUnsynced] is reserved for future SourceType-based disaster-report
+ *   ingestion via /api/v1/reports/ingest; it currently has no active work.
  */
 class NetraRepository(
     private val chatDao: ChatMessageDao,
@@ -29,7 +28,6 @@ class NetraRepository(
     private val api: NetraApi,
     private val localDeviceId: String = ""
 ) {
-    private val gson = Gson()
 
     companion object {
         private const val TAG = "NetraRepository"
@@ -50,47 +48,19 @@ class NetraRepository(
     // ── Sync logic ───────────────────────────────────────────────
 
     /**
-     * Pushes every unsynced row across all three tables to the server.
-     * Returns the total number of rows successfully synced.
+     * Reserved for future disaster-report ingestion via /api/v1/reports/ingest.
+     *
+     * Chat messages are mesh-only (no server dependency).
+     * Peer locations are synced via [syncMeshPeers] instead.
+     *
+     * Currently a no-op; returns 0.
      */
     suspend fun pushUnsynced(): Int {
-        var syncedCount = 0
-
-        // Chat messages
-        for (msg in chatDao.getUnsynced()) {
-            val payload = ReportPayload(
-                id = msg.id,
-                type = "chat",
-                payload = JsonParser.parseString(gson.toJson(msg)).asJsonObject,
-                createdAt = msg.createdAt
-            )
-            if (postAndMark(payload) { chatDao.markSynced(msg.id) }) syncedCount++
-        }
-
-        // Bulletin posts
-        for (post in bulletinDao.getUnsynced()) {
-            val payload = ReportPayload(
-                id = post.id,
-                type = "bulletin",
-                payload = JsonParser.parseString(gson.toJson(post)).asJsonObject,
-                createdAt = post.createdAt
-            )
-            if (postAndMark(payload) { bulletinDao.markSynced(post.id) }) syncedCount++
-        }
-
-        // Peer locations
-        for (loc in peerLocationDao.getUnsynced()) {
-            val payload = ReportPayload(
-                id = loc.id,
-                type = "location",
-                payload = JsonParser.parseString(gson.toJson(loc)).asJsonObject,
-                createdAt = loc.createdAt
-            )
-            if (postAndMark(payload) { peerLocationDao.markSynced(loc.id) }) syncedCount++
-        }
-
-        Log.d(TAG, "Sync complete — $syncedCount rows pushed")
-        return syncedCount
+        // No active report types to push yet.
+        // When SourceType-based disaster reports are added, iterate them here
+        // using the ReportPayload DTO and postAndMark().
+        Log.d(TAG, "pushUnsynced: no report types active, skipping")
+        return 0
     }
 
     /**
@@ -142,27 +112,6 @@ class NetraRepository(
         } catch (e: Exception) {
             Log.e(TAG, "fetchReports failed", e)
             emptyList()
-        }
-    }
-
-    // ── Internal helpers ─────────────────────────────────────────
-
-    private suspend fun postAndMark(
-        payload: ReportPayload,
-        markSynced: suspend () -> Unit
-    ): Boolean {
-        return try {
-            val response = api.ingestReport(payload)
-            if (response.isSuccessful) {
-                markSynced()
-                true
-            } else {
-                Log.w(TAG, "Ingest returned ${response.code()} for id=${payload.id}")
-                false
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Ingest failed for id=${payload.id}", e)
-            false
         }
     }
 }

@@ -41,23 +41,15 @@ class SyncWorker(
             localDeviceId = localDeviceId
         )
 
-        // Push unsynced rows (reports ingest)
-        try {
-            val count = repository.pushUnsynced()
-            Log.d(TAG, "SyncWorker — pushed $count unsynced rows")
-        } catch (e: Exception) {
-            Log.e(TAG, "pushUnsynced failed, will continue", e)
-        }
-
         // Batch-sync peer locations to mesh backend
-        try {
+        return try {
             repository.syncMeshPeers()
             Log.d(TAG, "SyncWorker — mesh peer sync complete")
+            Result.success()
         } catch (e: Exception) {
-            Log.e(TAG, "syncMeshPeers failed, will continue", e)
+            Log.e(TAG, "syncMeshPeers failed, will retry", e)
+            Result.retry()
         }
-
-        return Result.success()
     }
 
     /**
