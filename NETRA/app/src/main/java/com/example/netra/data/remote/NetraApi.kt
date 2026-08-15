@@ -1,5 +1,7 @@
 package com.example.netra.data.remote
 
+import com.example.netra.data.remote.dto.MeshSyncRequest
+import com.example.netra.data.remote.dto.MeshSyncResponse
 import com.example.netra.data.remote.dto.ReportPayload
 import okhttp3.ResponseBody
 import retrofit2.Response
@@ -34,4 +36,11 @@ interface NetraApi {
     @Streaming
     @GET("api/v1/reports/stream")
     suspend fun streamReports(): Response<ResponseBody>
+
+    /**
+     * Batch-sync peer locations to the mesh backend.
+     * Sends the latest known position for every peer this device has seen.
+     */
+    @POST("api/v1/mesh/sync")
+    suspend fun syncMeshPeers(@Body body: MeshSyncRequest): MeshSyncResponse
 }

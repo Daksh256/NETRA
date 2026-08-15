@@ -13,6 +13,28 @@ interface PeerLocationDao {
     @Query("SELECT * FROM peer_locations ORDER BY createdAt DESC")
     fun getAll(): Flow<List<PeerLocation>>
 
+    @Query("""
+        SELECT * FROM peer_locations
+        WHERE createdAt = (
+            SELECT MAX(p2.createdAt) FROM peer_locations p2 WHERE p2.peerId = peer_locations.peerId
+        )
+        ORDER BY createdAt DESC
+    """)
+    fun getLatestPerPeer(): Flow<List<PeerLocation>>
+
+    /**
+     * One-shot variant of [getLatestPerPeer] for use in sync operations
+     * where a reactive Flow is not needed.
+     */
+    @Query("""
+        SELECT * FROM peer_locations
+        WHERE createdAt = (
+            SELECT MAX(p2.createdAt) FROM peer_locations p2 WHERE p2.peerId = peer_locations.peerId
+        )
+        ORDER BY createdAt DESC
+    """)
+    suspend fun getLatestPerPeerSnapshot(): List<PeerLocation>
+
     @Query("SELECT * FROM peer_locations WHERE synced = 0")
     suspend fun getUnsynced(): List<PeerLocation>
 

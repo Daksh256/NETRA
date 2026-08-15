@@ -8,9 +8,12 @@ import com.example.netra.data.local.entity.BulletinPost
 import com.example.netra.data.local.entity.ChatMessage
 import com.example.netra.data.local.entity.PeerLocation
 import com.example.netra.data.remote.NetraApi
+import com.example.netra.data.remote.dto.MeshSyncRequest
+import com.example.netra.data.remote.dto.PeerSyncDto
 import com.example.netra.data.remote.dto.ReportPayload
 import com.google.gson.Gson
 import com.google.gson.JsonParser
+import java.time.Instant
 
 /**
  * Central repository bridging Room (offline-first) and the Retrofit API.
@@ -23,7 +26,8 @@ class NetraRepository(
     private val chatDao: ChatMessageDao,
     private val bulletinDao: BulletinPostDao,
     private val peerLocationDao: PeerLocationDao,
-    private val api: NetraApi
+    private val api: NetraApi,
+    private val localDeviceId: String = ""
 ) {
     private val gson = Gson()
 
@@ -87,6 +91,45 @@ class NetraRepository(
 
         Log.d(TAG, "Sync complete — $syncedCount rows pushed")
         return syncedCount
+    }
+
+    /**
+     * Batch-syncs the latest peer locations to the mesh backend.
+     *
+     * Reads the most recent location for each peer from Room, maps each
+     * to a [PeerSyncDto] (with ISO 8601 UTC timestamps), and POSTs the
+     * batch to POST /api/v1/mesh/sync. Failures are logged but never
+     * propagated so the sync cycle continues uninterrupted.
+     */
+    suspend fun syncMeshPeers() {
+        try {
+            val peers = peerLocationDao.getLatestPerPeerSnapshot()
+            if (peers.isEmpty()) {
+                Log.d(TAG, "syncMeshPeers: no peers to sync")
+                return
+            }
+
+            val peerDtos = peers.map { loc ->
+                PeerSyncDto(
+                    peerId = loc.peerId,
+                    displayName = loc.displayName.ifEmpty { null },
+                    latitude = loc.latitude,
+                    longitude = loc.longitude,
+                    lastSeen = Instant.ofEpochMilli(loc.createdAt).toString()
+                )
+            }
+
+            val request = MeshSyncRequest(
+                reportingDeviceId = localDeviceId,
+                syncedAt = Instant.now().toString(),
+                peers = peerDtos
+            )
+
+            val response = api.syncMeshPeers(request)
+            Log.d(TAG, "syncMeshPeers: status=${response.status}, upserted=${response.upserted}")
+        } catch (e: Exception) {
+            Log.e(TAG, "syncMeshPeers failed", e)
+        }
     }
 
     /**

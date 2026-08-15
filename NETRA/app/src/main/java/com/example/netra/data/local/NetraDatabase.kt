@@ -13,7 +13,7 @@ import com.example.netra.data.local.entity.PeerLocation
 
 @Database(
     entities = [ChatMessage::class, BulletinPost::class, PeerLocation::class],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class NetraDatabase : RoomDatabase() {

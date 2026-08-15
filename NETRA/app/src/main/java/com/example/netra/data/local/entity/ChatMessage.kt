@@ -10,6 +10,7 @@ data class ChatMessage(
     val id: String = UUID.randomUUID().toString(),
     val senderId: String,
     val content: String,
+    val roomTag: String = "general",
     val synced: Boolean = false,
     val createdAt: Long = System.currentTimeMillis()
 )
