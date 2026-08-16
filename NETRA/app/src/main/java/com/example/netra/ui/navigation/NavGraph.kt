@@ -1,5 +1,9 @@
 package com.example.netra.ui.navigation
 
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -16,8 +20,11 @@ import com.example.netra.ui.screens.chat.ChatViewModel
 import com.example.netra.ui.screens.map.MapScreen
 import com.example.netra.ui.screens.map.MapViewModel
 
+private const val ANIM_DURATION = 300
+
 /**
  * Top-level navigation graph wiring each route to its screen composable.
+ * Includes smooth transition animations for page navigation.
  */
 @Composable
 fun NavGraph(
@@ -30,7 +37,12 @@ fun NavGraph(
     NavHost(
         navController = navController,
         startDestination = BottomNavItem.Map.route,
-        modifier = modifier
+        modifier = modifier,
+        // Default transitions for top-level tab switches: quick crossfade
+        enterTransition = { fadeIn(animationSpec = tween(ANIM_DURATION)) },
+        exitTransition = { fadeOut(animationSpec = tween(ANIM_DURATION)) },
+        popEnterTransition = { fadeIn(animationSpec = tween(ANIM_DURATION)) },
+        popExitTransition = { fadeOut(animationSpec = tween(ANIM_DURATION)) }
     ) {
         composable(BottomNavItem.Map.route) {
             val mapViewModel: MapViewModel = viewModel()
@@ -47,10 +59,34 @@ fun NavGraph(
             )
         }
 
-        // Chat: message screen for a specific room
+        // Chat: message screen — slides in from right, slides out to right
         composable(
             route = "chat/{roomTag}",
-            arguments = listOf(navArgument("roomTag") { type = NavType.StringType })
+            arguments = listOf(navArgument("roomTag") { type = NavType.StringType }),
+            enterTransition = {
+                slideIntoContainer(
+                    towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                    animationSpec = tween(ANIM_DURATION)
+                )
+            },
+            exitTransition = {
+                slideOutOfContainer(
+                    towards = AnimatedContentTransitionScope.SlideDirection.Start,
+                    animationSpec = tween(ANIM_DURATION)
+                )
+            },
+            popEnterTransition = {
+                slideIntoContainer(
+                    towards = AnimatedContentTransitionScope.SlideDirection.End,
+                    animationSpec = tween(ANIM_DURATION)
+                )
+            },
+            popExitTransition = {
+                slideOutOfContainer(
+                    towards = AnimatedContentTransitionScope.SlideDirection.End,
+                    animationSpec = tween(ANIM_DURATION)
+                )
+            }
         ) { backStackEntry ->
             val roomTag = backStackEntry.arguments?.getString("roomTag") ?: "general"
             ChatMessageScreen(

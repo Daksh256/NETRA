@@ -34,6 +34,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application
+        android:windowSoftInputMode="adjustResize"
         android:name=".NetraApplication"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
