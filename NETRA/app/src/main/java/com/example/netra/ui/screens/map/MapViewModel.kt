@@ -43,7 +43,13 @@ class MapViewModel(application: Application) : AndroidViewModel(application) {
     private val db = NetraDatabase.getInstance(application)
     private val peerLocationDao = db.peerLocationDao()
 
-    val peerLocations: StateFlow<List<PeerLocation>> = peerLocationDao.getAll()
+    /** Local device ID — used to exclude self from peer markers on the map. */
+    val localDeviceId: String
+        get() = getApplication<Application>()
+            .getSharedPreferences("netra_mesh_prefs", 0)
+            .getString("local_device_id", null) ?: "unknown"
+
+    val peerLocations: StateFlow<List<PeerLocation>> = peerLocationDao.getLatestPerPeer()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _offlineRegions = MutableStateFlow<List<OfflineRegionInfo>>(emptyList())

@@ -65,7 +65,9 @@ import androidx.core.content.ContextCompat
 import com.example.netra.data.local.entity.PeerLocation
 import kotlinx.coroutines.launch
 import org.maplibre.android.camera.CameraPosition
+import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.location.LocationComponentActivationOptions
 import org.maplibre.android.location.modes.CameraMode
 import org.maplibre.android.location.modes.RenderMode
@@ -95,6 +97,7 @@ fun MapScreen(viewModel: MapViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
 
     // -- State --
+    val localDeviceId = viewModel.localDeviceId
     val peerLocations by viewModel.peerLocations.collectAsState()
     val offlineRegions by viewModel.offlineRegions.collectAsState()
     val downloadProgress by viewModel.downloadProgress.collectAsState()
@@ -108,6 +111,7 @@ fun MapScreen(viewModel: MapViewModel) {
     }
 
     var mapLibreMap by remember { mutableStateOf<MapLibreMap?>(null) }
+    var hasFittedCamera by remember { mutableStateOf(false) }
     var isSelectingRegion by remember { mutableStateOf(false) }
     var showRegionNameDialog by remember { mutableStateOf(false) }
     var showOfflineSheet by remember { mutableStateOf(false) }
@@ -196,146 +200,166 @@ fun MapScreen(viewModel: MapViewModel) {
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // -- Map --
-            AndroidView(
-                factory = {
-                    mapView.apply {
-                        getMapAsync { map ->
-                            mapLibreMap = map
+        // -- Map --
+        AndroidView(
+            factory = {
+                mapView.apply {
+                    getMapAsync { map ->
+                        mapLibreMap = map
 
-                            map.setStyle(STYLE_URL) { style ->
-                                // User location
-                                if (hasLocationPermission) {
-                                    enableLocationComponent(map, style, context)
-                                }
-
-                                // Peer markers source + layer
-                                setupPeerLayers(style)
-
-                                // Update with current data
-                                updatePeerMarkers(style, peerLocations)
+                        map.setStyle(STYLE_URL) { style ->
+                            // User location
+                            if (hasLocationPermission) {
+                                enableLocationComponent(map, style, context)
                             }
 
-                            map.cameraPosition = CameraPosition.Builder()
-                                .target(LatLng(20.5937, 78.9629)) // India center default
-                                .zoom(4.0)
-                                .build()
+                            // Peer markers source + layer
+                            setupPeerLayers(style)
+
+                            // Update with current data, excluding self
+                            val currentPeers = viewModel.peerLocations.value
+                            updatePeerMarkers(style, currentPeers, localDeviceId)
+
+                            // Auto-fit camera to peers + user location
+                            fitCameraToPeers(map, currentPeers, localDeviceId)
+                            if (currentPeers.any { it.peerId != localDeviceId }) {
+                                hasFittedCamera = true
+                            }
                         }
-                    }
-                },
-                modifier = Modifier.fillMaxSize(),
-                update = {
-                    // Update peer markers whenever peerLocations changes
-                    mapLibreMap?.style?.let { style ->
-                        updatePeerMarkers(style, peerLocations)
+
+                        // Fallback: start at India center until peers arrive
+                        map.cameraPosition = CameraPosition.Builder()
+                            .target(LatLng(20.5937, 78.9629))
+                            .zoom(4.0)
+                            .build()
                     }
                 }
+            },
+            modifier = Modifier.fillMaxSize(),
+            update = {
+                // 1. Force a synchronous read of the states so Compose tracks them
+                val currentPeers = peerLocations
+                val deviceId = viewModel.localDeviceId
+
+                // 2. Use the captured variables inside the external callback
+                mapLibreMap?.getStyle { style ->
+                    updatePeerMarkers(style, currentPeers, deviceId)
+                }
+
+                // 3. Use the captured variables for the camera logic
+                if (!hasFittedCamera && currentPeers.any { it.peerId != deviceId }) {
+                    mapLibreMap?.let { map ->
+                        fitCameraToPeers(map, currentPeers, deviceId)
+                        hasFittedCamera = true
+                    }
+                }
+            }
+        )
+
+        // -- Selection overlay when downloading --
+        if (isSelectingRegion) {
+            SelectionOverlay()
+        }
+
+        // -- Download progress bar --
+        downloadProgress?.let { progress ->
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
             )
-
-            // -- Selection overlay when downloading --
-            if (isSelectingRegion) {
-                SelectionOverlay()
-            }
-
-            // -- Download progress bar --
-            downloadProgress?.let { progress ->
-                LinearProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.TopCenter)
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                )
-            }
         }
     }
+}
 
-    // -- Region name dialog --
-    if (showRegionNameDialog) {
-        AlertDialog(
-            onDismissRequest = { showRegionNameDialog = false },
-            title = { Text("Download Region") },
-            text = {
-                Column {
+// -- Region name dialog --
+if (showRegionNameDialog) {
+    AlertDialog(
+        onDismissRequest = { showRegionNameDialog = false },
+        title = { Text("Download Region") },
+        text = {
+            Column {
+                Text(
+                    "Pan and zoom the map to frame the area you want. " +
+                            "The visible area will be downloaded for offline use.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = regionName,
+                    onValueChange = { regionName = it },
+                    label = { Text("Region name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                mapLibreMap?.let { map ->
+                    Spacer(modifier = Modifier.height(8.dp))
+                    val bounds = map.projection.visibleRegion.latLngBounds
                     Text(
-                        "Pan and zoom the map to frame the area you want. " +
-                                "The visible area will be downloaded for offline use.",
-                        style = MaterialTheme.typography.bodyMedium
+                        "Zoom: ${String.format(Locale.US, "%.1f", map.cameraPosition.zoom)} | " +
+                                "Tiles: z${map.cameraPosition.zoom.toInt()}-${
+                                    (map.cameraPosition.zoom + 2).toInt().coerceAtMost(16)
+                                }",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    OutlinedTextField(
-                        value = regionName,
-                        onValueChange = { regionName = it },
-                        label = { Text("Region name") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val name = regionName.ifBlank { "Region" }
                     mapLibreMap?.let { map ->
-                        Spacer(modifier = Modifier.height(8.dp))
                         val bounds = map.projection.visibleRegion.latLngBounds
-                        Text(
-                            "Zoom: ${String.format(Locale.US, "%.1f", map.cameraPosition.zoom)} | " +
-                                    "Tiles: z${map.cameraPosition.zoom.toInt()}-${
-                                        (map.cameraPosition.zoom + 2).toInt().coerceAtMost(16)
-                                    }",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        val currentZoom = map.cameraPosition.zoom
+                        viewModel.downloadOfflineRegion(
+                            name = name,
+                            bounds = bounds,
+                            minZoom = currentZoom,
+                            maxZoom = (currentZoom + 2).coerceAtMost(16.0),
+                            styleUrl = STYLE_URL
                         )
                     }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val name = regionName.ifBlank { "Region" }
-                        mapLibreMap?.let { map ->
-                            val bounds = map.projection.visibleRegion.latLngBounds
-                            val currentZoom = map.cameraPosition.zoom
-                            viewModel.downloadOfflineRegion(
-                                name = name,
-                                bounds = bounds,
-                                minZoom = currentZoom,
-                                maxZoom = (currentZoom + 2).coerceAtMost(16.0),
-                                styleUrl = STYLE_URL
-                            )
-                        }
-                        showRegionNameDialog = false
-                        isSelectingRegion = false
-                        scope.launch {
-                            snackbarHostState.showSnackbar("Downloading \"$name\"...")
-                        }
-                    },
-                    enabled = regionName.isNotBlank()
-                ) {
-                    Text("Download")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRegionNameDialog = false }) {
-                    Text("Cancel")
+                    showRegionNameDialog = false
+                    isSelectingRegion = false
+                    scope.launch {
+                        snackbarHostState.showSnackbar("Downloading \"$name\"...")
+                    }
+                },
+                enabled = regionName.isNotBlank()
+            ) {
+                Text("Download")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { showRegionNameDialog = false }) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+
+// -- Offline regions bottom sheet --
+if (showOfflineSheet) {
+    ModalBottomSheet(
+        onDismissRequest = { showOfflineSheet = false },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ) {
+        OfflineRegionsSheet(
+            regions = offlineRegions,
+            onDelete = { info ->
+                viewModel.deleteOfflineRegion(info)
+                scope.launch {
+                    snackbarHostState.showSnackbar("Deleted \"${info.name}\"")
                 }
             }
         )
     }
-
-    // -- Offline regions bottom sheet --
-    if (showOfflineSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showOfflineSheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ) {
-            OfflineRegionsSheet(
-                regions = offlineRegions,
-                onDelete = { info ->
-                    viewModel.deleteOfflineRegion(info)
-                    scope.launch {
-                        snackbarHostState.showSnackbar("Deleted \"${info.name}\"")
-                    }
-                }
-            )
-        }
-    }
+}
 }
 
 // ---------------------------------------------------------------------------
@@ -343,73 +367,118 @@ fun MapScreen(viewModel: MapViewModel) {
 // ---------------------------------------------------------------------------
 
 private fun enableLocationComponent(
-    map: MapLibreMap,
-    style: Style,
-    context: android.content.Context
+map: MapLibreMap,
+style: Style,
+context: android.content.Context
 ) {
-    try {
-        val locationComponent = map.locationComponent
-        locationComponent.activateLocationComponent(
-            LocationComponentActivationOptions.builder(context, style).build()
-        )
-        locationComponent.isLocationComponentEnabled = true
-        locationComponent.cameraMode = CameraMode.TRACKING
-        locationComponent.renderMode = RenderMode.COMPASS
-    } catch (e: SecurityException) {
-        // Permission not granted -- ignore
-    }
+try {
+    val locationComponent = map.locationComponent
+    locationComponent.activateLocationComponent(
+        LocationComponentActivationOptions.builder(context, style).build()
+    )
+    locationComponent.isLocationComponentEnabled = true
+    locationComponent.cameraMode = CameraMode.TRACKING
+    locationComponent.renderMode = RenderMode.COMPASS
+} catch (e: SecurityException) {
+    // Permission not granted -- ignore
+}
 }
 
 private fun setupPeerLayers(style: Style) {
-    // Source
-    if (style.getSource(PEERS_SOURCE_ID) == null) {
-        style.addSource(GeoJsonSource(PEERS_SOURCE_ID))
-    }
-
-    // Circle layer for dots
-    if (style.getLayer(PEERS_LAYER_ID) == null) {
-        val circleLayer = CircleLayer(PEERS_LAYER_ID, PEERS_SOURCE_ID).apply {
-            setProperties(
-                PropertyFactory.circleRadius(8f),
-                PropertyFactory.circleColor(Color.rgb(220, 50, 50)),
-                PropertyFactory.circleStrokeColor(Color.WHITE),
-                PropertyFactory.circleStrokeWidth(2f),
-                PropertyFactory.circleOpacity(0.9f)
-            )
-        }
-        style.addLayer(circleLayer)
-    }
-
-    // Label layer for peer IDs
-    if (style.getLayer(PEERS_LABEL_LAYER_ID) == null) {
-        val labelLayer = SymbolLayer(PEERS_LABEL_LAYER_ID, PEERS_SOURCE_ID).apply {
-            setProperties(
-                PropertyFactory.textField(Expression.get("peerId")),
-                PropertyFactory.textSize(11f),
-                PropertyFactory.textOffset(arrayOf(0f, 1.8f)),
-                PropertyFactory.textColor(Color.DKGRAY),
-                PropertyFactory.textHaloColor(Color.WHITE),
-                PropertyFactory.textHaloWidth(1f),
-                PropertyFactory.textAllowOverlap(false)
-            )
-        }
-        style.addLayer(labelLayer)
-    }
+// Source
+if (style.getSource(PEERS_SOURCE_ID) == null) {
+    style.addSource(GeoJsonSource(PEERS_SOURCE_ID))
 }
 
-private fun updatePeerMarkers(style: Style, peers: List<PeerLocation>) {
+// Circle layer for dots
+if (style.getLayer(PEERS_LAYER_ID) == null) {
+    val circleLayer = CircleLayer(PEERS_LAYER_ID, PEERS_SOURCE_ID).apply {
+        setProperties(
+            PropertyFactory.circleRadius(8f),
+            PropertyFactory.circleColor(Color.rgb(220, 50, 50)),
+            PropertyFactory.circleStrokeColor(Color.WHITE),
+            PropertyFactory.circleStrokeWidth(2f),
+            PropertyFactory.circleOpacity(0.9f)
+        )
+    }
+    style.addLayer(circleLayer)
+}
+
+// Label layer for peer IDs
+if (style.getLayer(PEERS_LABEL_LAYER_ID) == null) {
+    val labelLayer = SymbolLayer(PEERS_LABEL_LAYER_ID, PEERS_SOURCE_ID).apply {
+        setProperties(
+            PropertyFactory.textField(Expression.get("displayName")),
+            PropertyFactory.textSize(12f),
+            PropertyFactory.textOffset(arrayOf(0f, 1.8f)),
+            PropertyFactory.textColor(Color.DKGRAY),
+            PropertyFactory.textHaloColor(Color.WHITE),
+            PropertyFactory.textHaloWidth(1f),
+            PropertyFactory.textAllowOverlap(true)
+        )
+    }
+    style.addLayer(labelLayer)
+}
+}
+
+private fun updatePeerMarkers(style: Style, peers: List<PeerLocation>, localDeviceId: String) {
     val source = style.getSourceAs<GeoJsonSource>(PEERS_SOURCE_ID) ?: return
 
-    val features = peers.map { peer ->
-        Feature.fromGeometry(
-            Point.fromLngLat(peer.longitude, peer.latitude)
-        ).apply {
-            addStringProperty("peerId", peer.peerId)
-            addStringProperty("id", peer.id)
+    // Exclude self — user's own position is shown by the blue LocationComponent dot
+    val features = peers
+        .filter { it.peerId != localDeviceId }
+        .map { peer ->
+            Feature.fromGeometry(
+                Point.fromLngLat(peer.longitude, peer.latitude)
+            ).apply {
+                addStringProperty("displayName", peer.displayName.ifEmpty { peer.peerId.take(8) })
+                addStringProperty("id", peer.id)
+            }
         }
-    }
 
     source.setGeoJson(FeatureCollection.fromFeatures(features))
+}
+
+/**
+ * Animates the camera to fit all peer markers (excluding self) plus the user's
+ * own location into view, with padding so markers aren't at the very edge.
+ */
+private fun fitCameraToPeers(
+    map: MapLibreMap,
+    peers: List<PeerLocation>,
+    localDeviceId: String
+) {
+    val otherPeers = peers.filter { it.peerId != localDeviceId }
+    if (otherPeers.isEmpty()) return
+
+    val boundsBuilder = LatLngBounds.Builder()
+
+    // Include peer markers
+    for (peer in otherPeers) {
+        boundsBuilder.include(LatLng(peer.latitude, peer.longitude))
+    }
+
+    // Include user's own location if available
+    // Guard: LocationComponent may not be activated yet (permission denied,
+    // style not loaded, or called from Compose update before activation).
+    try {
+        val userLoc = map.locationComponent.lastKnownLocation
+        if (userLoc != null) {
+            boundsBuilder.include(LatLng(userLoc.latitude, userLoc.longitude))
+        }
+    } catch (_: Exception) {
+        // LocationComponent not activated — skip user location for bounds
+    }
+
+    try {
+        val bounds = boundsBuilder.build()
+        map.animateCamera(
+            CameraUpdateFactory.newLatLngBounds(bounds, /* padding */ 120),
+            1000 // animation duration ms
+        )
+    } catch (_: Exception) {
+        // Not enough points to build bounds (shouldn't happen after the isEmpty check)
+    }
 }
 
 // ---------------------------------------------------------------------------
