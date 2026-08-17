@@ -58,7 +58,10 @@ class MainActivity : ComponentActivity() {
  * NEARBY_WIFI_DEVICES; on all versions we need ACCESS_FINE_LOCATION.
  */
 private fun meshPermissions(): Array<String> {
-    val perms = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION)
+    val perms = mutableListOf(
+        Manifest.permission.ACCESS_FINE_LOCATION,
+        Manifest.permission.SEND_SMS
+    )
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         perms += Manifest.permission.BLUETOOTH_SCAN
         perms += Manifest.permission.BLUETOOTH_ADVERTISE

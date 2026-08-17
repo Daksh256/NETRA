@@ -101,8 +101,10 @@ class MeshTransportService : Service() {
         meshRouter = MeshRouter(
             localDeviceId = localDeviceId,
             scope = serviceScope,
+            context = applicationContext,
             chatMessageDao = db.chatMessageDao(),
             peerLocationDao = db.peerLocationDao(),
+            triageReportDao = db.triageReportDao(),
             broadcastToAll = ::broadcastToAll,
             broadcastExcluding = ::broadcastExcluding
         )
@@ -119,6 +121,7 @@ class MeshTransportService : Service() {
 
     override fun onDestroy() {
         instance = null
+        meshRouter.destroy()
         connectionsClient.stopAllEndpoints()
         connectionsClient.stopAdvertising()
         connectionsClient.stopDiscovery()

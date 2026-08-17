@@ -10,7 +10,7 @@ import com.google.gson.JsonObject
  */
 data class ReportPayload(
     val id: String,
-    val type: String,          // "chat" | "bulletin" | "location"
+    val type: String,          // "chat" | "location" | "triage"
     val payload: JsonObject,
     val createdAt: Long
 )

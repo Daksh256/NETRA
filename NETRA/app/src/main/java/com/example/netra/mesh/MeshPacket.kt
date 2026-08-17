@@ -7,7 +7,18 @@ import java.util.UUID
  */
 enum class PacketType {
     LOCATION,
-    CHAT_MESSAGE
+    CHAT_MESSAGE,
+    TRIAGE_REPORT
+}
+
+/**
+ * Triage severity categories for disaster/emergency reporting.
+ */
+enum class TriageStatus {
+    URGENT,
+    INJURED,
+    STABLE,
+    DECEASED
 }
 
 /**
@@ -30,3 +41,4 @@ data class MeshPacket(
     val ttl: Int = 5,
     val timestamp: Long = System.currentTimeMillis()
 )
+

@@ -1,10 +1,8 @@
 package com.example.netra.data.repository
 
 import android.util.Log
-import com.example.netra.data.local.dao.BulletinPostDao
 import com.example.netra.data.local.dao.ChatMessageDao
 import com.example.netra.data.local.dao.PeerLocationDao
-import com.example.netra.data.local.entity.BulletinPost
 import com.example.netra.data.local.entity.ChatMessage
 import com.example.netra.data.local.entity.PeerLocation
 import com.example.netra.data.remote.NetraApi
@@ -23,7 +21,6 @@ import java.time.Instant
  */
 class NetraRepository(
     private val chatDao: ChatMessageDao,
-    private val bulletinDao: BulletinPostDao,
     private val peerLocationDao: PeerLocationDao,
     private val api: NetraApi,
     private val localDeviceId: String = ""
@@ -36,13 +33,11 @@ class NetraRepository(
     // ── Reactive streams for UI ──────────────────────────────────
 
     fun allChatMessages() = chatDao.getAll()
-    fun allBulletinPosts() = bulletinDao.getAll()
     fun allPeerLocations() = peerLocationDao.getAll()
 
     // ── Inserts ──────────────────────────────────────────────────
 
     suspend fun insertChatMessage(msg: ChatMessage) = chatDao.insert(msg)
-    suspend fun insertBulletinPost(post: BulletinPost) = bulletinDao.insert(post)
     suspend fun insertPeerLocation(loc: PeerLocation) = peerLocationDao.insert(loc)
 
     // ── Sync logic ───────────────────────────────────────────────

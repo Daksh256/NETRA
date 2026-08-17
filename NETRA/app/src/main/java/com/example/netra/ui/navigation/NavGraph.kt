@@ -12,13 +12,14 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
-import com.example.netra.ui.screens.BulletinScreen
 import com.example.netra.ui.screens.PeersScreen
 import com.example.netra.ui.screens.chat.ChatMessageScreen
 import com.example.netra.ui.screens.chat.ChatRoomListScreen
 import com.example.netra.ui.screens.chat.ChatViewModel
 import com.example.netra.ui.screens.map.MapScreen
 import com.example.netra.ui.screens.map.MapViewModel
+import com.example.netra.ui.screens.triage.TriageScreen
+import com.example.netra.ui.screens.triage.TriageViewModel
 
 private const val ANIM_DURATION = 300
 
@@ -96,7 +97,10 @@ fun NavGraph(
             )
         }
 
-        composable(BottomNavItem.Bulletin.route) { BulletinScreen() }
+        composable(BottomNavItem.Triage.route) {
+            val triageViewModel: TriageViewModel = viewModel()
+            TriageScreen(viewModel = triageViewModel)
+        }
         composable(BottomNavItem.Peers.route) { PeersScreen() }
     }
 }

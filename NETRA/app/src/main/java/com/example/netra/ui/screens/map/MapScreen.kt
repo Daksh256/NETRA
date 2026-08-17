@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.example.netra.data.local.entity.PeerLocation
+import com.example.netra.data.local.entity.TriageReport
 import kotlinx.coroutines.launch
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -89,6 +90,10 @@ private const val PEERS_SOURCE_ID = "peers-source"
 private const val PEERS_LAYER_ID = "peers-layer"
 private const val PEERS_LABEL_LAYER_ID = "peers-label-layer"
 
+private const val TRIAGE_SOURCE_ID = "triage-source"
+private const val TRIAGE_LAYER_ID = "triage-layer"
+private const val TRIAGE_LABEL_LAYER_ID = "triage-label-layer"
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MapScreen(viewModel: MapViewModel) {
@@ -99,6 +104,7 @@ fun MapScreen(viewModel: MapViewModel) {
     // -- State --
     val localDeviceId = viewModel.localDeviceId
     val peerLocations by viewModel.peerLocations.collectAsState()
+    val triageReports by viewModel.triageReports.collectAsState()
     val offlineRegions by viewModel.offlineRegions.collectAsState()
     val downloadProgress by viewModel.downloadProgress.collectAsState()
     val downloadError by viewModel.downloadError.collectAsState()
@@ -215,10 +221,14 @@ fun MapScreen(viewModel: MapViewModel) {
 
                             // Peer markers source + layer
                             setupPeerLayers(style)
+                            setupTriageLayers(style)
 
                             // Update with current data, excluding self
                             val currentPeers = viewModel.peerLocations.value
                             updatePeerMarkers(style, currentPeers, localDeviceId)
+
+                            val currentTriage = viewModel.triageReports.value
+                            updateTriageMarkers(style, currentTriage)
 
                             // Auto-fit camera to peers + user location
                             fitCameraToPeers(map, currentPeers, localDeviceId)
@@ -239,11 +249,13 @@ fun MapScreen(viewModel: MapViewModel) {
             update = {
                 // 1. Force a synchronous read of the states so Compose tracks them
                 val currentPeers = peerLocations
+                val currentTriage = triageReports
                 val deviceId = viewModel.localDeviceId
 
                 // 2. Use the captured variables inside the external callback
                 mapLibreMap?.getStyle { style ->
                     updatePeerMarkers(style, currentPeers, deviceId)
+                    updateTriageMarkers(style, currentTriage)
                 }
 
                 // 3. Use the captured variables for the camera logic
@@ -435,6 +447,65 @@ private fun updatePeerMarkers(style: Style, peers: List<PeerLocation>, localDevi
                 addStringProperty("id", peer.id)
             }
         }
+
+    source.setGeoJson(FeatureCollection.fromFeatures(features))
+}
+
+private fun setupTriageLayers(style: Style) {
+    if (style.getSource(TRIAGE_SOURCE_ID) == null) {
+        style.addSource(GeoJsonSource(TRIAGE_SOURCE_ID))
+    }
+
+    if (style.getLayer(TRIAGE_LAYER_ID) == null) {
+        val circleLayer = CircleLayer(TRIAGE_LAYER_ID, TRIAGE_SOURCE_ID).apply {
+            setProperties(
+                PropertyFactory.circleRadius(10f),
+                PropertyFactory.circleColor(
+                    Expression.match(
+                        Expression.get("status"),
+                        Expression.color(Color.DKGRAY), // default
+                        Expression.stop("URGENT", Expression.color(Color.rgb(211, 47, 47))),
+                        Expression.stop("INJURED", Expression.color(Color.rgb(245, 124, 0))),
+                        Expression.stop("STABLE", Expression.color(Color.rgb(56, 142, 60))),
+                        Expression.stop("DECEASED", Expression.color(Color.rgb(97, 97, 97)))
+                    )
+                ),
+                PropertyFactory.circleStrokeColor(Color.WHITE),
+                PropertyFactory.circleStrokeWidth(2f),
+                PropertyFactory.circleOpacity(0.95f)
+            )
+        }
+        style.addLayer(circleLayer)
+    }
+
+    if (style.getLayer(TRIAGE_LABEL_LAYER_ID) == null) {
+        val labelLayer = SymbolLayer(TRIAGE_LABEL_LAYER_ID, TRIAGE_SOURCE_ID).apply {
+            setProperties(
+                PropertyFactory.textField(Expression.get("label")),
+                PropertyFactory.textSize(12f),
+                PropertyFactory.textOffset(arrayOf(0f, 1.8f)),
+                PropertyFactory.textColor(Color.DKGRAY),
+                PropertyFactory.textHaloColor(Color.WHITE),
+                PropertyFactory.textHaloWidth(1f),
+                PropertyFactory.textAllowOverlap(true)
+            )
+        }
+        style.addLayer(labelLayer)
+    }
+}
+
+private fun updateTriageMarkers(style: Style, reports: List<TriageReport>) {
+    val source = style.getSourceAs<GeoJsonSource>(TRIAGE_SOURCE_ID) ?: return
+
+    val features = reports.map { report ->
+        Feature.fromGeometry(
+            Point.fromLngLat(report.longitude, report.latitude)
+        ).apply {
+            addStringProperty("status", report.triageStatus)
+            addStringProperty("label", "${report.triageStatus} (${report.peopleCount})")
+            addStringProperty("id", report.id)
+        }
+    }
 
     source.setGeoJson(FeatureCollection.fromFeatures(features))
 }

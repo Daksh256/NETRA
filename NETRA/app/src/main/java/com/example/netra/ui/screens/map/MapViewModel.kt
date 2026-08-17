@@ -42,6 +42,7 @@ class MapViewModel(application: Application) : AndroidViewModel(application) {
 
     private val db = NetraDatabase.getInstance(application)
     private val peerLocationDao = db.peerLocationDao()
+    private val triageReportDao = db.triageReportDao()
 
     /** Local device ID — used to exclude self from peer markers on the map. */
     val localDeviceId: String
@@ -51,6 +52,10 @@ class MapViewModel(application: Application) : AndroidViewModel(application) {
 
     val peerLocations: StateFlow<List<PeerLocation>> = peerLocationDao.getLatestPerPeer()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val triageReports: StateFlow<List<com.example.netra.data.local.entity.TriageReport>> =
+        triageReportDao.getAll()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _offlineRegions = MutableStateFlow<List<OfflineRegionInfo>>(emptyList())
     val offlineRegions: StateFlow<List<OfflineRegionInfo>> = _offlineRegions.asStateFlow()

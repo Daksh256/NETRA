@@ -3,8 +3,8 @@ package com.example.netra.ui.navigation
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -22,14 +22,14 @@ sealed class BottomNavItem(
 ) {
     data object Map      : BottomNavItem("map", "Map", Icons.Default.Map)
     data object Chat     : BottomNavItem("chat", "Chat", Icons.AutoMirrored.Filled.Chat)
-    data object Bulletin : BottomNavItem("bulletin", "Bulletin", Icons.Default.Newspaper)
+    data object Triage   : BottomNavItem("triage", "Triage", Icons.Default.Warning)
     data object Peers    : BottomNavItem("peers", "Peers", Icons.Default.People)
 }
 
 private val bottomNavItems = listOf(
     BottomNavItem.Map,
     BottomNavItem.Chat,
-    BottomNavItem.Bulletin,
+    BottomNavItem.Triage,
     BottomNavItem.Peers
 )
 
@@ -49,3 +49,4 @@ fun BottomNavBar(
         }
     }
 }
+

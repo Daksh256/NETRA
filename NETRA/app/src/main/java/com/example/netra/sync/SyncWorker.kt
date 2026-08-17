@@ -35,7 +35,6 @@ class SyncWorker(
         val db = NetraDatabase.getInstance(applicationContext)
         val repository = NetraRepository(
             chatDao = db.chatMessageDao(),
-            bulletinDao = db.bulletinPostDao(),
             peerLocationDao = db.peerLocationDao(),
             api = RetrofitInstance.api,
             localDeviceId = localDeviceId
